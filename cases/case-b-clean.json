@@ -1,0 +1,53 @@
+{
+  "case_id": "case-b-clean",
+  "description": "A well-formed board. v0 owns core; v1 adds rules.a; v2 adds rules.b. Candidates write disjoint cells and never touch another revision's cells, so every version stays complete in at least two live domains at all times. The single withdrawal of c2 after v2 is committed is made atomic by g-withdraw-c2: the revoke and the pointer re-enable become one indivisible unit, so no reader or recovery ever observes a committed revision under a revoked claim. With g-withdraw-c2 adopted the board passes; without it, the revoke window is a genuine withdrawal violation.",
+  "domains": ["d1", "d2", "d3"],
+  "blocks": [
+    {"id": "b-core", "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "domains": ["d1", "d2", "d3"]},
+    {"id": "b-rule-a", "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "domains": ["d1", "d2", "d3"]},
+    {"id": "b-rule-b", "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "domains": ["d1", "d2", "d3"]}
+  ],
+  "versions": [
+    {"id": "v0", "parent": null, "claim": "policy-2024", "fields": {"core": "b-core"}},
+    {"id": "v1", "parent": "v0", "claim": "policy-2024", "fields": {"rules.a": "b-rule-a"}},
+    {"id": "v2", "parent": "v1", "claim": "policy-2025", "fields": {"rules.b": "b-rule-b"}}
+  ],
+  "candidates": [
+    {
+      "id": "c1",
+      "version": "v1",
+      "writes": [
+        {"domain": "d1", "replica": "a", "block": "b-rule-a"},
+        {"domain": "d2", "replica": "a", "block": "b-rule-a"}
+      ]
+    },
+    {
+      "id": "c2",
+      "version": "v2",
+      "writes": [
+        {"domain": "d1", "replica": "b", "block": "b-rule-b"},
+        {"domain": "d2", "replica": "b", "block": "b-rule-b"}
+      ]
+    }
+  ],
+  "ops": [
+    {"id": "op1-publish-c1", "kind": "publish", "candidate": "c1"},
+    {"id": "op2-publish-c2", "kind": "publish", "candidate": "c2"},
+    {"id": "op3-fail-d3", "kind": "fail-domain", "domain": "d3"},
+    {"id": "op4-repair-d3", "kind": "repair-domain", "domain": "d3"},
+    {"id": "op5-withdraw-c2", "kind": "withdraw", "candidate": "c2"},
+    {"id": "op6-gc", "kind": "gc"}
+  ],
+  "groups": [
+    {"id": "g-withdraw-c2", "ops": ["op5-withdraw-c2"], "cost": 3}
+  ],
+  "schedules": [
+    {"id": "s1", "order": ["op1-publish-c1", "op2-publish-c2", "op3-fail-d3", "op4-repair-d3", "op5-withdraw-c2", "op6-gc"]},
+    {"id": "s2", "order": ["op1-publish-c1", "op2-publish-c2", "op5-withdraw-c2", "op6-gc", "op3-fail-d3", "op4-repair-d3"]}
+  ],
+  "fault_menu": ["d1", "d2"],
+  "min_served": 2,
+  "gc_scope": "reachable",
+  "initial": {"version": "v0"},
+  "marked_candidates": ["c1", "c2"]
+}

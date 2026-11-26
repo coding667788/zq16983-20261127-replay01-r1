@@ -1,0 +1,58 @@
+{
+  "case_id": "case-c-gc-vs-rollback",
+  "description": "Retention hazard, isolated and decided by gc alone. v0 owns 'legacy' (b-legacy); v1 adds rules.a; v2 redefines 'legacy' as b-legacy-r2. After v2 is committed, its resolved manifest no longer mentions b-legacy, so a gc with scope 'committed' releases b-legacy everywhere -- yet v1 (v2's parent, present in the durable commit log) resolves 'legacy' from v0 and is a legal rollback target, so its blocks must be kept. The checker reports the loss at the gc observation as a rollback violation. With gc_scope 'reachable' the retention set includes every committed-history ancestor and the same board passes. No withdrawal group can rescue this: the damage is done by gc, before any withdrawal.",
+  "domains": ["d1", "d2", "d3"],
+  "blocks": [
+    {"id": "b-legacy", "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "domains": ["d1", "d2", "d3"]},
+    {"id": "b-rule-a", "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222", "domains": ["d1", "d2", "d3"]},
+    {"id": "b-legacy-r2", "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333", "domains": ["d1", "d2", "d3"]}
+  ],
+  "versions": [
+    {"id": "v0", "parent": null, "claim": "policy-2024", "fields": {"legacy": "b-legacy"}},
+    {"id": "v1", "parent": "v0", "claim": "policy-2024", "fields": {"rules.a": "b-rule-a"}},
+    {"id": "v2", "parent": "v1", "claim": "policy-2024", "fields": {"legacy": "b-legacy-r2"}}
+  ],
+  "candidates": [
+    {
+      "id": "c1",
+      "version": "v1",
+      "writes": [
+        {"domain": "d1", "replica": "a", "block": "b-rule-a"},
+        {"domain": "d2", "replica": "a", "block": "b-rule-a"},
+        {"domain": "d3", "replica": "a", "block": "b-rule-a"}
+      ]
+    },
+    {
+      "id": "c2",
+      "version": "v2",
+      "writes": [
+        {"domain": "d1", "replica": "r", "block": "b-legacy-r2"},
+        {"domain": "d2", "replica": "r", "block": "b-legacy-r2"},
+        {"domain": "d3", "replica": "r", "block": "b-legacy-r2"}
+      ]
+    }
+  ],
+  "ops": [
+    {"id": "op1-publish-c1", "kind": "publish", "candidate": "c1"},
+    {"id": "op2-publish-c2", "kind": "publish", "candidate": "c2"},
+    {"id": "op3-gc", "kind": "gc"}
+  ],
+  "groups": [
+    {"id": "g-publish-c2", "ops": ["op2-publish-c2"], "cost": 4}
+  ],
+  "schedules": [
+    {"id": "s1", "order": ["op1-publish-c1", "op2-publish-c2", "op3-gc"]}
+  ],
+  "fault_menu": ["d1"],
+  "min_served": 2,
+  "gc_scope": "committed",
+  "initial": {
+    "version": "v0",
+    "cells": [
+      {"domain": "d1", "replica": "l", "block": "b-legacy"},
+      {"domain": "d2", "replica": "l", "block": "b-legacy"},
+      {"domain": "d3", "replica": "l", "block": "b-legacy"}
+    ]
+  },
+  "marked_candidates": ["c1", "c2"]
+}

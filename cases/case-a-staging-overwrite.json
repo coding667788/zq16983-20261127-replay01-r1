@@ -1,0 +1,61 @@
+{
+  "case_id": "case-a-staging-overwrite",
+  "description": "The classic multi-writer tear. c1 has committed v1, whose 'legacy' field is inherited from v0 and lives only in the cells d1/l and d2/l. c2 is a second writer staging v2, and its write set targets exactly those two cells with a new block. The moment c2 stages its first copy, v0's only copy in d1 is gone while the pointer still names v1; a crash there leaves v1 unreadable and v0 impossible to re-enable. Every such hazard is caught by the rollback constraint. No grouping can rescue it -- the destruction is inside the write set, not a timing window -- so the board is infeasible and the optimiser must say so rather than buy safety by cancelling the publication.",
+  "domains": ["d1", "d2", "d3"],
+  "blocks": [
+    {"id": "b-legacy", "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "domains": ["d1", "d2"]},
+    {"id": "b-rule-a", "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222", "domains": ["d1", "d2", "d3"]},
+    {"id": "b-legacy-r2", "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333", "domains": ["d1", "d2"]}
+  ],
+  "versions": [
+    {"id": "v0", "parent": null, "claim": "policy-2024", "fields": {"legacy": "b-legacy"}},
+    {"id": "v1", "parent": "v0", "claim": "policy-2024", "fields": {"rules.a": "b-rule-a"}},
+    {"id": "v2", "parent": "v1", "claim": "policy-2025", "fields": {"legacy": "b-legacy-r2"}}
+  ],
+  "candidates": [
+    {
+      "id": "c1",
+      "version": "v1",
+      "writes": [
+        {"domain": "d1", "replica": "a", "block": "b-rule-a"},
+        {"domain": "d2", "replica": "a", "block": "b-rule-a"},
+        {"domain": "d3", "replica": "a", "block": "b-rule-a"}
+      ]
+    },
+    {
+      "id": "c2",
+      "version": "v2",
+      "writes": [
+        {"domain": "d1", "replica": "l", "block": "b-legacy-r2"},
+        {"domain": "d2", "replica": "l", "block": "b-legacy-r2"}
+      ]
+    }
+  ],
+  "ops": [
+    {"id": "op1-publish-c1", "kind": "publish", "candidate": "c1"},
+    {"id": "op2-publish-c2", "kind": "publish", "candidate": "c2"},
+    {"id": "op3-withdraw-c2", "kind": "withdraw", "candidate": "c2"},
+    {"id": "op4-fail-d3", "kind": "fail-domain", "domain": "d3"},
+    {"id": "op5-repair-d3", "kind": "repair-domain", "domain": "d3"},
+    {"id": "op6-gc", "kind": "gc"}
+  ],
+  "groups": [
+    {"id": "g-publish-c2", "ops": ["op2-publish-c2"], "cost": 5},
+    {"id": "g-withdraw-c2", "ops": ["op3-withdraw-c2"], "cost": 2}
+  ],
+  "schedules": [
+    {"id": "s1", "order": ["op1-publish-c1", "op2-publish-c2", "op4-fail-d3", "op5-repair-d3", "op3-withdraw-c2", "op6-gc"]},
+    {"id": "s2", "order": ["op1-publish-c1", "op4-fail-d3", "op5-repair-d3", "op2-publish-c2", "op3-withdraw-c2", "op6-gc"]}
+  ],
+  "fault_menu": ["d3"],
+  "min_served": 2,
+  "gc_scope": "reachable",
+  "initial": {
+    "version": "v0",
+    "cells": [
+      {"domain": "d1", "replica": "l", "block": "b-legacy"},
+      {"domain": "d2", "replica": "l", "block": "b-legacy"}
+    ]
+  },
+  "marked_candidates": ["c1", "c2"]
+}

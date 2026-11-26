@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "branchpublish"
+version = "1.0.0"
+description = "Offline verification of multi-writer policy commit protocols"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+branchpublish = "branchpublish.cli:main"
+
+[tool.setuptools]
+packages = ["branchpublish"]

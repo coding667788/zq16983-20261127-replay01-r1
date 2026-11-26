@@ -1,0 +1,44 @@
+{
+  "case_id": "case-f-image-only",
+  "description": "A synthetic disk image replay. A prior run left the durable image below: v1 committed, its rules.a replicated in d1 and d2, and v0's legacy field still present in d2 and d3 only -- d1 lost its legacy copy to an older overwrite. A reader at d1 therefore cannot resolve the committed revision v1 (legacy inherited from v0 is missing there), so even with no fault injected the image is not readable as one revision. This demonstrates that the checker is driven by the persistent image alone and needs no in-memory history, and that a partially-present ancestor is enough to tear a read.",
+  "domains": ["d1", "d2", "d3"],
+  "blocks": [
+    {"id": "b-legacy", "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "domains": ["d1", "d2", "d3"]},
+    {"id": "b-rule-a", "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222", "domains": ["d1", "d2", "d3"]}
+  ],
+  "versions": [
+    {"id": "v0", "parent": null, "claim": "policy-2024", "fields": {"legacy": "b-legacy"}},
+    {"id": "v1", "parent": "v0", "claim": "policy-2024", "fields": {"rules.a": "b-rule-a"}}
+  ],
+  "candidates": [
+    {
+      "id": "c1",
+      "version": "v1",
+      "writes": [
+        {"domain": "d1", "replica": "a", "block": "b-rule-a"},
+        {"domain": "d2", "replica": "a", "block": "b-rule-a"}
+      ]
+    }
+  ],
+  "ops": [
+    {"id": "op1-publish-c1", "kind": "publish", "candidate": "c1"},
+    {"id": "op2-gc", "kind": "gc"}
+  ],
+  "groups": [],
+  "schedules": [
+    {"id": "s1", "order": ["op1-publish-c1", "op2-gc"]}
+  ],
+  "fault_menu": [],
+  "min_served": 2,
+  "gc_scope": "reachable",
+  "initial": {
+    "version": "v1",
+    "cells": [
+      {"domain": "d2", "replica": "l", "block": "b-legacy"},
+      {"domain": "d3", "replica": "l", "block": "b-legacy"},
+      {"domain": "d1", "replica": "a", "block": "b-rule-a"},
+      {"domain": "d2", "replica": "a", "block": "b-rule-a"}
+    ]
+  },
+  "marked_candidates": ["c1"]
+}
